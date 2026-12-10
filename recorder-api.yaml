@@ -159,6 +159,14 @@ components:
       type: string
       enum: [pending, running, completed, failed]
 
+    ReportType:
+      type: string
+      enum: [echocardiogram]
+      description: |
+        Tipo de informe conocido por el cliente. `echocardiogram` evita la
+        clasificación genérica del encuentro y procesa el transcript directamente
+        con el extractor de ecocardiograma.
+
     OutputStatusDetail:
       type: object
       required: [status]
@@ -187,6 +195,12 @@ components:
           $ref: '#/components/schemas/OutputStatusDetail'
         indications:
           $ref: '#/components/schemas/OutputStatusDetail'
+        soap:
+          $ref: '#/components/schemas/OutputStatusDetail'
+        report:
+          $ref: '#/components/schemas/OutputStatusDetail'
+        note:
+          $ref: '#/components/schemas/OutputStatusDetail'
 
     ProcessingJobSummary:
       type: object
@@ -196,7 +210,7 @@ components:
           format: uuid
         job_type:
           type: string
-          enum: [process_case, transcription, summary, indications, reconcile_case]
+          enum: [process_case, transcription, summary, indications, reconcile_case, transcribe_chunk, consolidate_transcript, route_encounter, soap, report, note]
         status:
           type: string
           enum: [pending, running, completed, failed]
@@ -254,12 +268,79 @@ components:
         error_message:
           type: string
           nullable: true
+        audios:
+          $ref: '#/components/schemas/MultiAudioStatus'
         created_at:
           type: string
           format: date-time
         updated_at:
           type: string
           format: date-time
+
+    MultiAudioStatus:
+      type: object
+      description: Solo en cases `multi_audio`; ausente en los demás.
+      required: [manifest, closed_at, consolidation, items]
+      properties:
+        manifest:
+          type: array
+          nullable: true
+          items:
+            type: string
+            format: uuid
+          description: Lista ordenada de `audio_id`; `null` hasta cerrar el case.
+        closed_at:
+          type: string
+          format: date-time
+          nullable: true
+        consolidation:
+          type: string
+          enum: [waiting, running, completed, failed]
+          description: |
+            `waiting` mientras el case no esté cerrado o falte subir o transcribir algún
+            audio del manifiesto. Nunca se presenta como completo con audios pendientes.
+        items:
+          type: array
+          description: Audios registrados, ordenados por `position`.
+          items:
+            $ref: '#/components/schemas/MultiAudioResponse'
+
+    CaseCreateMultiAudioRequest:
+      type: object
+      required: [external_case_id, upload_mode]
+      properties:
+        external_case_id:
+          type: string
+          description: Requerido con `x-enterprise-jwt`.
+        upload_mode:
+          type: string
+          enum: [multi_audio]
+        report_type:
+          $ref: '#/components/schemas/ReportType'
+
+    MultiAudioErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+          enum:
+            - invalid_audio_id
+            - invalid_position
+            - invalid_sha256
+            - invalid_size_bytes
+            - invalid_audio_ids
+            - audio_too_large_for_processing
+            - audio_not_uploaded
+            - upload_mode_mismatch
+            - audio_conflict
+            - position_taken
+            - audio_not_in_manifest
+            - manifest_conflict
+            - audio_unknown
+            - audio_not_failed
+      example:
+        error: audio_conflict
 
     CaseCreateJsonAudioUrlRequest:
       type: object
@@ -274,6 +355,8 @@ components:
           type: string
           format: uri
           description: "URL HTTPS al audio. Content-Type debe ser `audio/*` o extensión permitida."
+        report_type:
+          $ref: '#/components/schemas/ReportType'
 
     CaseCreateSignedUploadRequest:
       type: object
@@ -293,6 +376,8 @@ components:
         content_length:
           type: integer
           description: Tamaño en bytes si se conoce.
+        report_type:
+          $ref: '#/components/schemas/ReportType'
 
     CaseCreateResponse:
       type: object
@@ -331,6 +416,27 @@ components:
           type: object
           nullable: true
           additionalProperties: true
+          description: |
+            Transcript consolidado. En cases `multi_audio` incluye `audios`: la
+            procedencia de cada tramo, en el orden del manifiesto.
+          properties:
+            audios:
+              type: array
+              description: Solo en cases `multi_audio`.
+              items:
+                type: object
+                required: [audio_id, position, text]
+                properties:
+                  audio_id:
+                    type: string
+                    format: uuid
+                  position:
+                    type: integer
+                  duration:
+                    type: number
+                    nullable: true
+                  text:
+                    type: string
         summary:
           type: object
           nullable: true
@@ -338,6 +444,21 @@ components:
         patient_instructions:
           type: string
           nullable: true
+        soap:
+          type: object
+          nullable: true
+          additionalProperties: true
+        report:
+          type: object
+          nullable: true
+          additionalProperties: true
+          description: |
+            Output clínico canónico. Para `report_type=echocardiogram`, cumple
+            el schema `echo-cardio-report.v1`.
+        note:
+          type: object
+          nullable: true
+          additionalProperties: true
         model_info:
           type: object
           nullable: true
@@ -516,6 +637,65 @@ components:
             Resultado de la invocación síncrona del worker. Presente sólo cuando
             `worker_invoked` es `true`; en caso contrario es `null`.
 
+    MultiAudioRegisterRequest:
+      type: object
+      required: [position, sha256, size_bytes]
+      properties:
+        position:
+          type: integer
+          minimum: 0
+          description: Orden de la grabación dentro de la consulta.
+        sha256:
+          type: string
+          description: SHA-256 del archivo, en hexadecimal.
+        size_bytes:
+          type: integer
+          minimum: 1
+        filename:
+          type: string
+        content_type:
+          type: string
+        duration_sec:
+          type: number
+    MultiAudioResponse:
+      type: object
+      properties:
+        case_id:
+          type: string
+          format: uuid
+        external_case_id:
+          type: string
+        audio_id:
+          type: string
+          format: uuid
+        position:
+          type: integer
+        upload_status:
+          type: string
+          enum: [registered, uploaded]
+        sha256:
+          type: string
+        size_bytes:
+          type: integer
+        duration_sec:
+          type: integer
+          nullable: true
+        upload_url:
+          type: string
+          nullable: true
+          description: Solo mientras el audio está `registered`.
+        completed:
+          type: boolean
+          description: Solo en `complete`.
+        transcription_job_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: Solo en `complete`.
+        transcription:
+          type: string
+          enum: [pending, running, completed, failed]
+          description: Solo en el bloque `audios` del `GET` del case.
     CaseUploadCompleteResponse:
       type: object
       required: [case_id, external_case_id, status, completed]
@@ -626,6 +806,11 @@ paths:
         - `application/json` con metadata (`filename`/`content_type`) para obtener un
           `upload_url` firmado y subir hasta 50MB; luego finalizar con
           `POST /v1-cases/{external_case_id}/upload-complete`.
+        - `application/json` con `upload_mode: "multi_audio"` y sin audio: crea un
+          case para **varias grabaciones completas** de una misma consulta (ver
+          `PUT /v1-cases/{external_case_id}/audios/{audio_id}`). Repetir con el mismo
+          `external_case_id` devuelve el mismo case; reabrirlo con otro modo (o un
+          case de otro modo como `multi_audio`) responde `409 upload_mode_mismatch`.
 
         Límites de tamaño:
         - Subida directa multipart: 6MB.
@@ -659,11 +844,14 @@ paths:
                 external_case_id:
                   type: string
                   description: Opcional. Si se envía, debe coincidir con la sesión.
+                report_type:
+                  $ref: '#/components/schemas/ReportType'
           application/json:
             schema:
               oneOf:
                 - $ref: '#/components/schemas/CaseCreateJsonAudioUrlRequest'
                 - $ref: '#/components/schemas/CaseCreateSignedUploadRequest'
+                - $ref: '#/components/schemas/CaseCreateMultiAudioRequest'
       responses:
         '201':
           description: Case creado
@@ -758,6 +946,285 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '500':
           description: Error interno
+
+  /v1-cases/{external_case_id}/audios/{audio_id}:
+    put:
+      tags: [Enterprise cases]
+      summary: Registrar un audio de un case multi_audio
+      description: |
+        Registra una grabación completa de un case creado con
+        `upload_mode: "multi_audio"` y devuelve un `upload_url` firmado para subir el
+        archivo con `PUT`. `audio_id` (UUID) lo genera el cliente. `position` es el
+        orden dentro de la consulta, desde 0.
+
+        Idempotente por `audio_id`: repetir con el mismo `sha256`, `position` y
+        `size_bytes` devuelve el mismo audio (`200`); mientras no esté subido, con un
+        `upload_url` nuevo para la misma ruta (el objeto se puede reemplazar). Con
+        otro `sha256`, `position` o tamaño: `409 audio_conflict`. Otra grabación en
+        una `position` ya ocupada: `409 position_taken`.
+
+        Con el case cerrado (`close`) solo se registran los audios del manifiesto;
+        un audio nuevo responde `409 audio_not_in_manifest`.
+
+        No usable con `x-recorder-session-token` fuera de su propio case.
+      security:
+        - SupabaseAnonApiKey: []
+          SupabaseAnonAuthorization: []
+          RecorderSessionToken: []
+        - SupabaseAnonApiKey: []
+          SupabaseAnonAuthorization: []
+          EnterpriseJwt: []
+      parameters:
+        - in: path
+          name: external_case_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: audio_id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MultiAudioRegisterRequest'
+      responses:
+        '200':
+          description: Audio ya registrado con los mismos datos.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MultiAudioResponse'
+        '201':
+          description: Audio registrado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MultiAudioResponse'
+        '400':
+          description: "`invalid_audio_id`, `invalid_position`, `invalid_sha256` o `invalid_size_bytes`."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MultiAudioErrorResponse'
+        '404':
+          description: Case no encontrado
+        '409':
+          description: "`audio_conflict`, `position_taken`, `audio_not_in_manifest` o `upload_mode_mismatch`."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MultiAudioErrorResponse'
+        '413':
+          description: "`audio_too_large_for_processing`."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MultiAudioErrorResponse'
+
+  /v1-cases/{external_case_id}/audios/{audio_id}/complete:
+    post:
+      tags: [Enterprise cases]
+      summary: Confirmar la subida de un audio de un case multi_audio
+      description: |
+        Verifica en Storage que el archivo existe y que su tamaño y su SHA-256
+        coinciden con los registrados; recién entonces el audio pasa a `uploaded`.
+        Idempotente: repetir devuelve `200` con `completed = false`. Dos
+        confirmaciones simultáneas dejan un único resultado.
+
+        Un audio incluido en el manifiesto puede confirmarse después del cierre.
+
+        Al confirmarse, el audio se transcribe sin esperar el cierre. La respuesta
+        incluye `transcription_job_id` (nulo si ya estaba transcripto).
+      security:
+        - SupabaseAnonApiKey: []
+          SupabaseAnonAuthorization: []
+          RecorderSessionToken: []
+        - SupabaseAnonApiKey: []
+          SupabaseAnonAuthorization: []
+          EnterpriseJwt: []
+      parameters:
+        - in: path
+          name: external_case_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: audio_id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Audio confirmado (`completed = true`) o ya confirmado (`false`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MultiAudioResponse'
+        '404':
+          description: Case o audio no encontrado, o archivo no subido (`audio_not_uploaded`). No se distingue un audio ajeno de uno inexistente.
+        '409':
+          description: "`audio_conflict`: el archivo subido no coincide con el tamaño o el hash registrados."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MultiAudioErrorResponse'
+        '413':
+          description: "`audio_too_large_for_processing`."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MultiAudioErrorResponse'
+
+  /v1-cases/{external_case_id}/audios/{audio_id}/retry:
+    post:
+      tags: [Enterprise cases]
+      summary: Reintentar la transcripción de un audio fallido
+      description: |
+        Vuelve a encolar la transcripción de un audio de un case `multi_audio` cuya
+        transcripción falló del todo (`transcription: failed` en el `GET` del case).
+        Reabre el case (`processing`) y, si había terminado en `failed`, rearma el
+        webhook terminal: el tenant recibe `case.failed` al fallar y `case.completed`
+        si el reintento sale bien. Con el audio sin fallar, o con la transcripción en
+        curso, responde `409 audio_not_failed`; sin subir, `409 audio_not_uploaded`.
+
+        Una consolidación fallida se reintenta repitiendo `POST .../close` con la
+        misma lista.
+      security:
+        - SupabaseAnonApiKey: []
+          SupabaseAnonAuthorization: []
+          RecorderSessionToken: []
+        - SupabaseAnonApiKey: []
+          SupabaseAnonAuthorization: []
+          EnterpriseJwt: []
+      parameters:
+        - in: path
+          name: external_case_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: audio_id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Transcripción reencolada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MultiAudioResponse'
+        '400':
+          description: "`invalid_audio_id`."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MultiAudioErrorResponse'
+        '404':
+          description: Case o audio no encontrado
+        '409':
+          description: "`audio_not_failed`, `audio_not_uploaded` o `upload_mode_mismatch`."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MultiAudioErrorResponse'
+
+  /v1-cases/{external_case_id}/close:
+    post:
+      tags: [Enterprise cases]
+      summary: Cerrar un case multi_audio con su manifiesto
+      description: |
+        Fija atómicamente la lista ordenada y completa de audios de la consulta
+        (`audio_ids`, en el orden de `position`, sin huecos ni audios de más). Cerrar
+        no exige que los audios ya estén subidos.
+
+        Idempotente: repetir la misma lista devuelve `200` con `closed = false` y el
+        mismo `closed_at`. Otra lista u otro orden: `409 manifest_conflict`. Un id no
+        registrado: `409 audio_unknown`. Lista vacía o con repetidos: `400`.
+        Cerrar no habilita agregar audios nuevos.
+
+        El cierre encola la consolidación (`consolidation_job_id`; nulo si el
+        transcript ya existe). Solo se consolida cuando todos los audios del manifiesto
+        están transcriptos: el transcript une los textos en el orden del manifiesto y
+        conserva la procedencia (`content_json.audios`: `audio_id`, `position`,
+        `duration`, `text`). Después corren router y SOAP una sola vez. Mientras falte
+        un audio, `GET /v1-cases/{external_case_id}` informa `audios.consolidation =
+        waiting` y el resultado no se presenta como completo.
+      security:
+        - SupabaseAnonApiKey: []
+          SupabaseAnonAuthorization: []
+          RecorderSessionToken: []
+        - SupabaseAnonApiKey: []
+          SupabaseAnonAuthorization: []
+          EnterpriseJwt: []
+      parameters:
+        - in: path
+          name: external_case_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [audio_ids]
+              properties:
+                audio_ids:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: string
+                    format: uuid
+      responses:
+        '200':
+          description: Cerrado (`closed = true`) o ya cerrado con la misma lista (`false`).
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  case_id:
+                    type: string
+                    format: uuid
+                  external_case_id:
+                    type: string
+                  audio_ids:
+                    type: array
+                    items:
+                      type: string
+                      format: uuid
+                  closed_at:
+                    type: string
+                    format: date-time
+                  closed:
+                    type: boolean
+                  consolidation_job_id:
+                    type: string
+                    format: uuid
+                    nullable: true
+        '400':
+          description: "`invalid_audio_ids`."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MultiAudioErrorResponse'
+        '404':
+          description: Case no encontrado
+        '409':
+          description: "`manifest_conflict`, `audio_unknown` o `upload_mode_mismatch`."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MultiAudioErrorResponse'
 
   /v1-cases/{external_case_id}:
     get:

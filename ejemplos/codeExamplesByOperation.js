@@ -399,4 +399,180 @@ const response = await fetch(baseUrl + "/v1-usage?" + params.toString(), {
 if (!response.ok) throw new Error(await response.text());
 console.log(await response.json());`,
   },
+  "PUT /v1-cases/{external_case_id}/audios/{audio_id}": {
+    curl: `curl -X PUT "https://cjwyjqklzrufnbtnzxfa.supabase.co/functions/v1/v1-cases/CASE-123/audios/3f2b8c1e-5a47-4d9e-9b1a-0c6d7e8f9a10" \\
+  -H "x-enterprise-jwt: YOUR_ENTERPRISE_JWT" \\
+  -H "apikey: YOUR_SUPABASE_ANON_KEY" \\
+  -H "Authorization: Bearer YOUR_SUPABASE_ANON_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{"position":0,"content_type":"audio/mp4","filename":"parte-1.m4a","size_bytes":1048576,"sha256":"<sha256 hex del archivo>"}'`,
+    python: `import requests
+
+base_url = "https://cjwyjqklzrufnbtnzxfa.supabase.co/functions/v1"
+external_case_id = "CASE-123"
+audio_id = "3f2b8c1e-5a47-4d9e-9b1a-0c6d7e8f9a10"  # UUID generado por el cliente
+
+response = requests.put(
+    f"{base_url}/v1-cases/{external_case_id}/audios/{audio_id}",
+    headers={
+        "x-enterprise-jwt": "YOUR_ENTERPRISE_JWT",
+        "apikey": "YOUR_SUPABASE_ANON_KEY",
+        "Authorization": "Bearer YOUR_SUPABASE_ANON_KEY",
+    },
+    json={
+        "position": 0,
+        "content_type": "audio/mp4",
+        "filename": "parte-1.m4a",
+        "size_bytes": 1048576,
+        "sha256": "SHA256_HEX_DEL_ARCHIVO",
+    },
+    timeout=30,
+)
+response.raise_for_status()
+registered = response.json()
+# Subir el archivo con PUT a registered["upload_url"] y luego llamar a /complete.
+print(registered["upload_url"])`,
+    typescript: `const baseUrl = "https://cjwyjqklzrufnbtnzxfa.supabase.co/functions/v1";
+const externalCaseId = "CASE-123";
+const audioId = "3f2b8c1e-5a47-4d9e-9b1a-0c6d7e8f9a10"; // UUID generado por el cliente
+
+const response = await fetch(baseUrl + "/v1-cases/" + externalCaseId + "/audios/" + audioId, {
+  method: "PUT",
+  headers: {
+    "x-enterprise-jwt": "YOUR_ENTERPRISE_JWT",
+    apikey: "YOUR_SUPABASE_ANON_KEY",
+    Authorization: "Bearer YOUR_SUPABASE_ANON_KEY",
+    "Content-Type": "application/json",
+  },
+  body: JSON.stringify({
+  position: 0,
+  content_type: "audio/mp4",
+  filename: "parte-1.m4a",
+  size_bytes: 1048576,
+  sha256: "SHA256_HEX_DEL_ARCHIVO",
+}),
+});
+
+if (!response.ok) throw new Error(await response.text());
+const registered = await response.json();
+// Subir el archivo con PUT a registered.upload_url y luego llamar a /complete.
+console.log(registered.upload_url);`,
+  },
+  "POST /v1-cases/{external_case_id}/audios/{audio_id}/complete": {
+    curl: `curl -X POST "https://cjwyjqklzrufnbtnzxfa.supabase.co/functions/v1/v1-cases/CASE-123/audios/3f2b8c1e-5a47-4d9e-9b1a-0c6d7e8f9a10/complete" \\
+  -H "x-enterprise-jwt: YOUR_ENTERPRISE_JWT" \\
+  -H "apikey: YOUR_SUPABASE_ANON_KEY" \\
+  -H "Authorization: Bearer YOUR_SUPABASE_ANON_KEY"`,
+    python: `import requests
+
+base_url = "https://cjwyjqklzrufnbtnzxfa.supabase.co/functions/v1"
+external_case_id = "CASE-123"
+audio_id = "3f2b8c1e-5a47-4d9e-9b1a-0c6d7e8f9a10"
+
+response = requests.post(
+    f"{base_url}/v1-cases/{external_case_id}/audios/{audio_id}/complete",
+    headers={
+        "x-enterprise-jwt": "YOUR_ENTERPRISE_JWT",
+        "apikey": "YOUR_SUPABASE_ANON_KEY",
+        "Authorization": "Bearer YOUR_SUPABASE_ANON_KEY",
+    },
+    timeout=30,
+)
+response.raise_for_status()
+print(response.json())`,
+    typescript: `const baseUrl = "https://cjwyjqklzrufnbtnzxfa.supabase.co/functions/v1";
+const externalCaseId = "CASE-123";
+const audioId = "3f2b8c1e-5a47-4d9e-9b1a-0c6d7e8f9a10";
+
+const response = await fetch(baseUrl + "/v1-cases/" + externalCaseId + "/audios/" + audioId + "/complete", {
+  method: "POST",
+  headers: {
+    "x-enterprise-jwt": "YOUR_ENTERPRISE_JWT",
+    apikey: "YOUR_SUPABASE_ANON_KEY",
+    Authorization: "Bearer YOUR_SUPABASE_ANON_KEY",
+  },
+});
+
+if (!response.ok) throw new Error(await response.text());
+console.log(await response.json());`,
+  },
+  "POST /v1-cases/{external_case_id}/audios/{audio_id}/retry": {
+    curl: `curl -X POST "https://cjwyjqklzrufnbtnzxfa.supabase.co/functions/v1/v1-cases/CASE-123/audios/3f2b8c1e-5a47-4d9e-9b1a-0c6d7e8f9a10/retry" \\
+  -H "x-enterprise-jwt: YOUR_ENTERPRISE_JWT" \\
+  -H "apikey: YOUR_SUPABASE_ANON_KEY" \\
+  -H "Authorization: Bearer YOUR_SUPABASE_ANON_KEY"`,
+    python: `import requests
+
+base_url = "https://cjwyjqklzrufnbtnzxfa.supabase.co/functions/v1"
+external_case_id = "CASE-123"
+audio_id = "3f2b8c1e-5a47-4d9e-9b1a-0c6d7e8f9a10"
+
+response = requests.post(
+    f"{base_url}/v1-cases/{external_case_id}/audios/{audio_id}/retry",
+    headers={
+        "x-enterprise-jwt": "YOUR_ENTERPRISE_JWT",
+        "apikey": "YOUR_SUPABASE_ANON_KEY",
+        "Authorization": "Bearer YOUR_SUPABASE_ANON_KEY",
+    },
+    timeout=30,
+)
+response.raise_for_status()
+print(response.json())`,
+    typescript: `const baseUrl = "https://cjwyjqklzrufnbtnzxfa.supabase.co/functions/v1";
+const externalCaseId = "CASE-123";
+const audioId = "3f2b8c1e-5a47-4d9e-9b1a-0c6d7e8f9a10";
+
+const response = await fetch(baseUrl + "/v1-cases/" + externalCaseId + "/audios/" + audioId + "/retry", {
+  method: "POST",
+  headers: {
+    "x-enterprise-jwt": "YOUR_ENTERPRISE_JWT",
+    apikey: "YOUR_SUPABASE_ANON_KEY",
+    Authorization: "Bearer YOUR_SUPABASE_ANON_KEY",
+  },
+});
+
+if (!response.ok) throw new Error(await response.text());
+console.log(await response.json());`,
+  },
+  "POST /v1-cases/{external_case_id}/close": {
+    curl: `curl -X POST "https://cjwyjqklzrufnbtnzxfa.supabase.co/functions/v1/v1-cases/CASE-123/close" \\
+  -H "x-enterprise-jwt: YOUR_ENTERPRISE_JWT" \\
+  -H "apikey: YOUR_SUPABASE_ANON_KEY" \\
+  -H "Authorization: Bearer YOUR_SUPABASE_ANON_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{"audio_ids":["3f2b8c1e-5a47-4d9e-9b1a-0c6d7e8f9a10","8a1d4c2f-7b36-4e58-a2c9-1d0e3f4a5b6c"]}'`,
+    python: `import requests
+
+base_url = "https://cjwyjqklzrufnbtnzxfa.supabase.co/functions/v1"
+external_case_id = "CASE-123"
+
+response = requests.post(
+    f"{base_url}/v1-cases/{external_case_id}/close",
+    headers={
+        "x-enterprise-jwt": "YOUR_ENTERPRISE_JWT",
+        "apikey": "YOUR_SUPABASE_ANON_KEY",
+        "Authorization": "Bearer YOUR_SUPABASE_ANON_KEY",
+    },
+    json={"audio_ids": ["3f2b8c1e-5a47-4d9e-9b1a-0c6d7e8f9a10", "8a1d4c2f-7b36-4e58-a2c9-1d0e3f4a5b6c"]},
+    timeout=30,
+)
+response.raise_for_status()
+print(response.json())`,
+    typescript: `const baseUrl = "https://cjwyjqklzrufnbtnzxfa.supabase.co/functions/v1";
+const externalCaseId = "CASE-123";
+
+const response = await fetch(baseUrl + "/v1-cases/" + externalCaseId + "/close", {
+  method: "POST",
+  headers: {
+    "x-enterprise-jwt": "YOUR_ENTERPRISE_JWT",
+    apikey: "YOUR_SUPABASE_ANON_KEY",
+    Authorization: "Bearer YOUR_SUPABASE_ANON_KEY",
+    "Content-Type": "application/json",
+  },
+  body: JSON.stringify({ audio_ids: ["3f2b8c1e-5a47-4d9e-9b1a-0c6d7e8f9a10", "8a1d4c2f-7b36-4e58-a2c9-1d0e3f4a5b6c"] }),
+});
+
+if (!response.ok) throw new Error(await response.text());
+console.log(await response.json());`,
+  },
 };
